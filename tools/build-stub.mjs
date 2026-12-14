@@ -7,11 +7,16 @@
    stands in for it rather than joining it.
 
    WHAT IT DOES NOT PUBLISH
-   The portfolio is not in this folder, and neither is anything carrying the
-   same information: not content.js, not cv.pdf, not llms.txt, not the social
-   preview image. A placeholder with the portfolio one URL away is not a
-   placeholder — /cv.pdf and /llms.txt would still answer with the whole
-   thing, to a crawler as readily as to a person.
+   The portfolio is not in this folder, and neither is the page-shaped copy of
+   it: not content.js, not llms.txt, not index.md, not the social preview
+   image. A placeholder with the portfolio one URL away is not a placeholder.
+
+   THE CV IS DELIBERATELY KEPT
+   /cv.pdf stays at its usual address while the site is on hold. A CV is
+   something a person is handed a link to, and a link handed out before the
+   site went quiet has to keep working: the redirect to a placeholder is a
+   broken CV to whoever sits on the other end of it. It is a document, not the
+   front page, and the front page is what the placeholder replaces.
 
    WHY THE ICONS STAY
    The favicon and the touch icon are the site's own mark, and a browser tab
@@ -26,7 +31,15 @@
                        repository asks for
    ========================================================================= */
 
-import { readFileSync, writeFileSync, mkdirSync, rmSync, existsSync, cpSync } from "node:fs";
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  rmSync,
+  existsSync,
+  cpSync,
+  readdirSync,
+} from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { checkNodeVersion } from "./check-node.mjs";
@@ -49,18 +62,29 @@ export function buildStub() {
   rmSync(DIST, { recursive: true, force: true });
   mkdirSync(DIST, { recursive: true });
 
-  cpSync(join(STUB, "index.html"), join(DIST, "index.html"));
+  /* One copy path, so a destination directory is created once here instead of
+     before every copy. */
+  const publish = (from, to) => {
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to);
+  };
+
+  publish(join(STUB, "index.html"), join(DIST, "index.html"));
   if (existsSync(join(STUB, "404.html"))) {
-    cpSync(join(STUB, "404.html"), join(DIST, "404.html"));
+    publish(join(STUB, "404.html"), join(DIST, "404.html"));
   }
 
   /* The domain name Pages serves the site under. Without it the site answers
      on the .github.io address and the custom domain goes quiet. */
-  cpSync(join(ROOT, "CNAME"), join(DIST, "CNAME"));
+  publish(join(ROOT, "CNAME"), join(DIST, "CNAME"));
 
-  mkdirSync(join(DIST, "assets"), { recursive: true });
+  /* The CV, at the address it has always had. The workflow refuses to publish
+     one older than its markdown, so a stale PDF cannot reach a reader from
+     here either. */
+  publish(join(ROOT, "cv.pdf"), join(DIST, "cv.pdf"));
+
   for (const icon of ICONS) {
-    cpSync(join(ROOT, "assets", icon), join(DIST, "assets", icon));
+    publish(join(ROOT, "assets", icon), join(DIST, "assets", icon));
   }
 
   /* No sitemap: the page is noindex, and a sitemap would list a URL that
@@ -86,7 +110,13 @@ Disallow: /404.html
     .replace(/\s+/g, " ")
     .trim();
 
+  /* The count is read back off dist/ so it cannot disagree with what is
+     actually there. */
+  const count = readdirSync(DIST, { recursive: true, withFileTypes: true }).filter(
+    (entry) => entry.isFile()
+  ).length;
+
   console.log(`  built    dist/`);
-  console.log(`           stub · ${4 + ICONS.length} files · nothing else published`);
+  console.log(`           stub · ${count} files · nothing else published`);
   console.log(`           ${text.length} characters of crawler-visible text`);
 }
